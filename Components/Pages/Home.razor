@@ -1,0 +1,57 @@
+@page "/"
+@inject AppDb Db
+
+<PageTitle>Study Journal</PageTitle>
+
+<form method="get" action="/" class="search">
+    <input name="q" value="@Q" placeholder="Search keywords or #hashtags" />
+    <button>Search</button>
+</form>
+
+@foreach (var p in posts)
+{
+    <article class="card">
+        @if (p.ImagePath != null)
+        {
+            <a href="/post/@p.Id"><img src="@p.ImagePath" alt="" /></a>
+        }
+        <div class="in">
+            <h2><a href="/post/@p.Id">@p.Title</a></h2>
+            <div class="meta">@p.CreatedAt.ToString("d MMM yyyy") · @p.Comments.Count comments</div>
+            <p>@Excerpt(p.Body)</p>
+            @foreach (var t in p.Tags)
+            {
+                <a class="chip" href="@TagUrl(t)">#@t.Name</a>
+            }
+        </div>
+    </article>
+}
+@if (posts.Count == 0) { <p>No posts match.</p> }
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+    List<Post> posts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var query = Db.Posts.Include(p => p.Tags).Include(p => p.Comments).AsQueryable();
+        var term = (Q ?? "").Trim();
+
+        if (term.StartsWith('#'))
+        {
+            var tag = term[1..].ToLowerInvariant();
+            query = query.Where(p => p.Tags.Any(t => t.Name == tag));
+        }
+        else if (term.Length > 0)
+        {
+            var like = $"%{term}%";
+            query = query.Where(p => EF.Functions.Like(p.Title, like)
+                                  || EF.Functions.Like(p.Body, like)
+                                  || p.Tags.Any(t => EF.Functions.Like(t.Name, like)));
+        }
+        posts = (await query.ToListAsync()).OrderByDescending(p => p.CreatedAt).ToList();
+    }
+
+    static string TagUrl(Tag t) => "/?q=" + Uri.EscapeDataString("#" + t.Name);
+    static string Excerpt(string s) => s.Length <= 160 ? s : s[..160] + "…";
+}

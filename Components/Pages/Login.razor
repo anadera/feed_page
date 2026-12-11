@@ -1,0 +1,14 @@
+@page "/login"
+
+<PageTitle>Login</PageTitle>
+<h2>Admin login</h2>
+@if (Error != null) { <p class="meta">Wrong password.</p> }
+<form method="post" action="/login">
+    <AntiforgeryToken />
+    <div class="row"><input type="password" name="password" placeholder="Password" /></div>
+    <button>Log in</button>
+</form>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+}

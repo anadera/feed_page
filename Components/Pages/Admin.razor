@@ -1,0 +1,23 @@
+@page "/admin"
+@inject NavigationManager Nav
+
+<PageTitle>New post</PageTitle>
+<h2>New post</h2>
+<form method="post" action="/admin/post" enctype="multipart/form-data">
+    <AntiforgeryToken />
+    <div class="row"><input name="title" placeholder="Title" required /></div>
+    <div class="row"><textarea name="body" rows="10" placeholder="Markdown supported" required></textarea></div>
+    <div class="row"><input name="tags" placeholder="Hashtags, e.g. csharp motivation" /></div>
+    <div class="row"><input type="file" name="image" accept="image/*" /></div>
+    <button>Publish</button>
+</form>
+<form method="post" action="/logout"><AntiforgeryToken /><button class="ghost">Log out</button></form>
+
+@code {
+    [CascadingParameter] HttpContext? Ctx { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Ctx?.User.Identity?.IsAuthenticated != true) Nav.NavigateTo("/login");
+    }
+}

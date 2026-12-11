@@ -1,0 +1,69 @@
+@using Markdig
+@page "/post/{Id:int}"
+@inject AppDb Db
+@inject NavigationManager Nav
+
+@if (post is null)
+{
+    <p>Post not found. <a href="/">Back</a></p>
+}
+else
+{
+    <PageTitle>@post.Title</PageTitle>
+    <a href="/">← Back to feed</a>
+    <article class="post">
+        @if (post.ImagePath != null) { <img class="hero" src="@post.ImagePath" alt="" /> }
+        <h1>@post.Title</h1>
+        <div class="meta">@post.CreatedAt.ToString("d MMM yyyy")</div>
+        @foreach (var t in post.Tags)
+        {
+            <a class="chip" href="@TagUrl(t)">#@t.Name</a>
+        }
+        <div class="body">@((MarkupString)Markdown.ToHtml(post.Body, pipeline))</div>
+    </article>
+
+    <h3>Comments (@post.Comments.Count)</h3>
+    @foreach (var c in post.Comments)
+    {
+        <div class="cm"><b>@c.Author</b> <span class="meta">· @c.CreatedAt.ToString("d MMM yyyy")</span><br />@c.Text</div>
+    }
+
+    <EditForm Model="Input" method="post" OnValidSubmit="AddComment" FormName="comment">
+        <DataAnnotationsValidator />
+        <div class="row"><InputText @bind-Value="Input!.Author" placeholder="Your name" /></div>
+        <div class="row"><InputTextArea @bind-Value="Input!.Text" rows="3" placeholder="Write a comment" /></div>
+        <div style="display:none"><InputText @bind-Value="Input!.Website" tabindex="-1" autocomplete="off" /></div>
+        <ValidationSummary />
+        <button>Post comment</button>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromForm] CommentInput? Input { get; set; }
+
+    static readonly Markdig.MarkdownPipeline pipeline =
+        new Markdig.MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+    Post? post;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        post = await Db.Posts
+            .Include(p => p.Tags)
+            .Include(p => p.Comments.Where(c => c.Approved).OrderBy(c => c.CreatedAt))
+            .FirstOrDefaultAsync(p => p.Id == Id);
+    }
+
+    async Task AddComment()
+    {
+        if (string.IsNullOrEmpty(Input!.Website))   // bots fill the hidden field
+        {
+            Db.Comments.Add(new Comment { PostId = Id, Author = Input.Author.Trim(), Text = Input.Text.Trim() });
+            await Db.SaveChangesAsync();
+        }
+        Nav.NavigateTo($"/post/{Id}");
+    }
+
+    static string TagUrl(Tag t) => "/?q=" + Uri.EscapeDataString("#" + t.Name);
+}
