@@ -1,7 +1,8 @@
 @page "/admin"
 @inject NavigationManager Nav
+@inject AppDb Db
 
-<PageTitle>New post</PageTitle>
+<PageTitle>Admin</PageTitle>
 <h2>New post</h2>
 <form method="post" action="/admin/post" enctype="multipart/form-data">
     <AntiforgeryToken />
@@ -11,13 +12,31 @@
     <div class="row"><input type="file" name="image" accept="image/*" /></div>
     <button>Publish</button>
 </form>
+
+<h2>Existing posts</h2>
+@foreach (var p in posts)
+{
+    <div class="cm admin-row">
+        <a href="/post/@p.Id">@p.Title</a>
+        <span class="meta">@p.CreatedAt.ToString("d MMM yyyy")</span>
+        <form method="post" action="/admin/delete/@p.Id" onsubmit="return confirm('Delete this post and its comments?')">
+            <AntiforgeryToken />
+            <input type="hidden" name="confirm" value="yes" />
+            <button class="danger">Delete</button>
+        </form>
+    </div>
+}
+@if (posts.Count == 0) { <p class="meta">No posts yet.</p> }
+
 <form method="post" action="/logout"><AntiforgeryToken /><button class="ghost">Log out</button></form>
 
 @code {
     [CascadingParameter] HttpContext? Ctx { get; set; }
+    List<Post> posts = new();
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        if (Ctx?.User.Identity?.IsAuthenticated != true) Nav.NavigateTo("/login");
+        if (Ctx?.User.Identity?.IsAuthenticated != true) { Nav.NavigateTo("/login"); return; }
+        posts = await Db.Posts.OrderByDescending(p => p.CreatedAt).ToListAsync();
     }
 }

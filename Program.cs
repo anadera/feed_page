@@ -95,5 +95,21 @@ app.MapPost("/admin/post", async ([FromForm] string title, [FromForm] string bod
     return Results.Redirect($"/post/{post.Id}");
 }).RequireAuthorization();
 
+app.MapPost("/admin/delete/{id:int}", async (int id, [FromForm] string confirm, AppDb db) =>
+{
+    var post = await db.Posts.FindAsync(id);
+    if (post is not null)
+    {
+        if (post.ImagePath is not null)
+        {
+            var file = Path.Combine(uploads, Path.GetFileName(post.ImagePath));
+            if (File.Exists(file)) File.Delete(file);
+        }
+        db.Posts.Remove(post);          // its comments and tag links are removed by cascade
+        await db.SaveChangesAsync();
+    }
+    return Results.Redirect("/admin");
+}).RequireAuthorization();
+
 app.MapRazorComponents<App>();
 app.Run();
