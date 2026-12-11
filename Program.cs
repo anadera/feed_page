@@ -68,29 +68,67 @@ app.MapPost("/login", async ([FromForm] string password, HttpContext ctx, IConfi
 
 app.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Redirect("/"); });
 
+// ---- helpers ----
+async Task<string?> SaveImage(IFormFile? image)
+{
+    if (image is not { Length: > 0 and < 5_000_000 }) return null;
+    var ext = Path.GetExtension(image.FileName).ToLowerInvariant();
+    if (!new[] { ".jpg", ".jpeg", ".png", ".webp", ".gif" }.Contains(ext)) return null;
+    var name = $"{Guid.NewGuid():N}{ext}";
+    await using var fs = File.Create(Path.Combine(uploads, name));
+    await image.CopyToAsync(fs);
+    return "/uploads/" + name;
+}
+
+void DeleteImage(string? path)
+{
+    if (path is null) return;
+    var file = Path.Combine(uploads, Path.GetFileName(path));
+    if (File.Exists(file)) File.Delete(file);
+}
+
+async Task<List<Tag>> ResolveTags(string? tags, AppDb db)
+{
+    var result = new List<Tag>();
+    var names = Regex.Split(tags ?? "", @"[\s,#]+").Where(x => x.Length > 0)
+                     .Select(x => x.ToLowerInvariant()).Distinct();
+    foreach (var n in names)
+        result.Add(await db.Tags.FirstOrDefaultAsync(t => t.Name == n) ?? new Tag { Name = n });
+    return result;
+}
+
+// ---- create ----
 app.MapPost("/admin/post", async ([FromForm] string title, [FromForm] string body, [FromForm] string? tags,
                                   IFormFile? image, AppDb db) =>
 {
-    var post = new Post { Title = title.Trim(), Body = body.Trim() };
+    var post = new Post { Title = title.Trim(), Body = body.Trim(), ImagePath = await SaveImage(image) };
+    post.Tags = await ResolveTags(tags, db);
+    db.Posts.Add(post);
+    await db.SaveChangesAsync();
+    return Results.Redirect($"/post/{post.Id}");
+}).RequireAuthorization();
 
-    if (image is { Length: > 0 and < 5_000_000 })
+// ---- edit ----
+app.MapPost("/admin/update/{id:int}", async (int id, [FromForm] string title, [FromForm] string body,
+                                             [FromForm] string? tags, [FromForm] string? removeImage,
+                                             IFormFile? image, AppDb db) =>
+{
+    var post = await db.Posts.Include(p => p.Tags).FirstOrDefaultAsync(p => p.Id == id);
+    if (post is null) return Results.Redirect("/admin");
+
+    post.Title = title.Trim();
+    post.Body = body.Trim();
+
+    var newImage = await SaveImage(image);
+    if (newImage is not null || removeImage == "on")
     {
-        var ext = Path.GetExtension(image.FileName).ToLowerInvariant();
-        if (new[] { ".jpg", ".jpeg", ".png", ".webp", ".gif" }.Contains(ext))
-        {
-            var name = $"{Guid.NewGuid():N}{ext}";
-            await using var fs = File.Create(Path.Combine(uploads, name));
-            await image.CopyToAsync(fs);
-            post.ImagePath = "/uploads/" + name;
-        }
+        DeleteImage(post.ImagePath);
+        post.ImagePath = newImage;          // null when only removing
     }
 
-    var names = Regex.Split(tags ?? "", @"[\s,#]+").Where(s => s.Length > 0)
-                     .Select(s => s.ToLowerInvariant()).Distinct();
-    foreach (var n in names)
-        post.Tags.Add(await db.Tags.FirstOrDefaultAsync(t => t.Name == n) ?? new Tag { Name = n });
+    post.Tags.Clear();
+    foreach (var t in await ResolveTags(tags, db)) post.Tags.Add(t);
 
-    db.Posts.Add(post);
     await db.SaveChangesAsync();
     return Results.Redirect($"/post/{post.Id}");
 }).RequireAuthorization();
@@ -100,11 +138,7 @@ app.MapPost("/admin/delete/{id:int}", async (int id, [FromForm] string confirm, 
     var post = await db.Posts.FindAsync(id);
     if (post is not null)
     {
-        if (post.ImagePath is not null)
-        {
-            var file = Path.Combine(uploads, Path.GetFileName(post.ImagePath));
-            if (File.Exists(file)) File.Delete(file);
-        }
+        DeleteImage(post.ImagePath);
         db.Posts.Remove(post);          // its comments and tag links are removed by cascade
         await db.SaveChangesAsync();
     }

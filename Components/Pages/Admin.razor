@@ -17,8 +17,9 @@
 @foreach (var p in posts)
 {
     <div class="cm admin-row">
-        <a href="/post/@p.Id">@p.Title</a>
+        <a class="grow" href="/post/@p.Id">@p.Title</a>
         <span class="meta">@p.CreatedAt.ToString("d MMM yyyy")</span>
+        <a href="/admin/edit/@p.Id">Edit</a>
         <form method="post" action="/admin/delete/@p.Id" onsubmit="return confirm('Delete this post and its comments?')">
             <AntiforgeryToken />
             <input type="hidden" name="confirm" value="yes" />

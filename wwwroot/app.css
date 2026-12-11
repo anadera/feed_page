@@ -24,6 +24,6 @@ button.ghost{background:none;color:var(--accent)}
 .cm{border-top:1px solid var(--line);padding:12px 0;font-family:system-ui,sans-serif}
 .validation-message{color:#c0392b;font:13px system-ui,sans-serif}
 .admin-row{display:flex;align-items:center;gap:12px}
-.admin-row a{flex:1}
+.admin-row .grow{flex:1}
 .admin-row form{margin:0}
 button.danger{background:#c0392b;color:#fff;padding:6px 12px}

@@ -1,0 +1,47 @@
+@page "/admin/edit/{Id:int}"
+@inject NavigationManager Nav
+@inject AppDb Db
+
+<PageTitle>Edit post</PageTitle>
+<a href="/admin">← Back to admin</a>
+
+@if (post is null)
+{
+    <p>Post not found.</p>
+}
+else
+{
+    <h2>Edit post</h2>
+    <form method="post" action="/admin/update/@post.Id" enctype="multipart/form-data">
+        <AntiforgeryToken />
+        <div class="row"><input name="title" value="@post.Title" required /></div>
+        <div class="row"><textarea name="body" rows="12" required>@post.Body</textarea></div>
+        <div class="row"><input name="tags" value="@tagText" placeholder="Hashtags, e.g. csharp motivation" /></div>
+        @if (post.ImagePath != null)
+        {
+            <div class="row">
+                <img src="@post.ImagePath" alt="" style="max-width:240px;border-radius:8px" />
+                <label class="meta"><input type="checkbox" name="removeImage" style="width:auto" /> Remove current image</label>
+            </div>
+        }
+        <div class="row">
+            <label class="meta">@(post.ImagePath == null ? "Add image" : "Replace image")</label>
+            <input type="file" name="image" accept="image/*" />
+        </div>
+        <button>Save changes</button>
+    </form>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [CascadingParameter] HttpContext? Ctx { get; set; }
+    Post? post;
+    string tagText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Ctx?.User.Identity?.IsAuthenticated != true) { Nav.NavigateTo("/login"); return; }
+        post = await Db.Posts.Include(p => p.Tags).FirstOrDefaultAsync(p => p.Id == Id);
+        if (post != null) tagText = string.Join(" ", post.Tags.Select(t => t.Name));
+    }
+}
